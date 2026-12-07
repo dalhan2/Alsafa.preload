@@ -16,12 +16,14 @@ intentionally gitignored.
 ## Contents
 
 - `SKILL.md` — the OpenCode skill definition (portable paths via environment variables).
+- `commands/` — the two OpenCode slash commands: `preload.md` and `precut.md`.
 - `scripts/` — yt-dlp/ffmpeg-adjacent Python tools invoked by the skill.
 - `capcutlib.py` + `subs.py` — the CapCut draft library and its local dependency.
 - `server.py` + `editor.py` + `render.py` + `catalogue.py/json` — the bundled
   CapCut MCP server (formerly the separate `capcut-mcp` project).
 - `CAPCUT_MCP.md` — full tool reference, safety rules and limits for the MCP.
-- `install-skill.ps1` — copies `SKILL.md` into the local OpenCode skills folder.
+- `install-skill.ps1` — copies `SKILL.md` into the OpenCode skills folder and
+  `commands\*.md` into the commands folder.
 - `tests/` — offline unit tests with generated fixtures; no network access required.
 - `selftest.py` / `selftest_editor.py` — end-to-end checks for the draft builder
   and editor (need `ffmpeg`, and the editor self-test needs a real CapCut draft).
@@ -109,7 +111,56 @@ installed; the example assumes a `.venv` in this checkout.
 Config auto-reloads; tools appear as `capcut_<name>`. Restart OpenCode after
 changing `server.py`. See `CAPCUT_MCP.md` for every tool.
 
-## Workflow
+## Usage: the two commands
+
+Everyday use is two slash commands in OpenCode. `PRELOAD` takes a link and stops
+at a validated transcript; `PRECUT` turns that transcript into a CapCut draft.
+
+### `PRELOAD <youtube link>`
+
+```text
+PRELOAD https://www.youtube.com/live/Zh2yEPTjx1Y
+```
+
+Downloads the stream and builds its timestamps:
+
+1. picks the 1080p60 H.264 master and merges it to MKV,
+2. fetches auto-subs (`json3`), the live-chat replay and VOD comments,
+3. runs the chat-peak analysis and the VOD Highlight Analyzer, and
+4. verifies every timestamp against the transcript and writes
+   **`transcript v2.md`**.
+
+Output lives in `$env:PREPROCESS_ROOT\streams\<streamer>_<videoId>\`. Nothing is
+cut yet. Age-restricted videos are handled automatically by exporting cookies
+from Firefox and pruning them (see `SKILL.md`); the cookie file is deleted
+afterwards.
+
+### `PRECUT <stream folder>`
+
+```text
+PRECUT reine_Zh2yEPTjx1Y
+```
+
+Turns a preloaded stream into a draft:
+
+1. `plan_clips_v2.py` reads `transcript v2.md` and writes `clips_plan.json`,
+2. every plan entry is stream-copied into
+   `$env:PREPROCESS_ROOT\capcut\<stream folder>\` (no re-encode), and
+3. `capcut_make_stream_draft` builds one CapCut draft with a material per file.
+
+CapCut must be fully closed; the command refuses to run otherwise. Open CapCut
+afterwards to polish and export, or keep it closed and finish with the
+`capcut_*` tools (captions, titles, zooms, preview, export).
+
+| Command | Takes | Produces |
+| --- | --- | --- |
+| `PRELOAD` | YouTube link | MKV + subs + chat + comments + `transcript v2.md` |
+| `PRECUT` | stream folder name | `clips_plan.json`, cut clips, CapCut draft |
+
+Both commands read the same `SKILL.md` steps, so running the scripts by hand
+produces identical output.
+
+## Workflow (details)
 
 Give OpenCode a YouTube link and ask it to **preprocess** the stream. The skill runs:
 

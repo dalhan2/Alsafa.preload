@@ -1,6 +1,24 @@
+---
+name: preprocess
+description: Preprocess a YouTube stream or VOD for CapCut: download the master plus auto-subs, live chat and comments, analyse chat peaks, write a validated transcript v2, then plan clips and build a CapCut draft. Use for the PRELOAD (download + transcript v2) and PRECUT (cut clips + draft) commands.
+---
+
 # Skill: Preprocess
 
 Run this whole workflow when the user supplies a YouTube stream/VOD link and asks to **preprocess** it.
+
+## Two commands
+
+The two entry points are the OpenCode slash commands installed from `commands\`
+(see `install-skill.ps1`):
+
+- **`PRELOAD <youtube link>`** — steps 0–2 below: download, chat/comments
+  analysis, and `transcript v2.md`. Stops there.
+- **`PRECUT <stream folder>`** — steps 3–4 below: `clips_plan.json`, physical
+  cuts, CapCut draft.
+
+`commands\preload.md` and `commands\precut.md` are the authoritative prompts;
+this file is the shared reference they both follow.
 
 ## Configuration
 
