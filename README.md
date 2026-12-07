@@ -121,7 +121,9 @@ Give OpenCode a YouTube link and ask it to **preprocess** the stream. The skill 
    `transcript v2.md` in the stream folder.
 3. `plan_clips_v2.py` → `clips_plan.json`; cut the physical clips with
    `ffmpeg -c copy` into a new folder; `make_multi_clip_draft.py` builds a
-   CapCut draft from the plan (same builder as the MCP).
+   CapCut draft from the plan (same builder as the MCP). One MCP call covers the
+   whole step: `capcut_make_stream_draft` cuts every plan entry and builds the
+   draft (`capcut_cut_plan_clips` cuts only).
 4. Finish the draft through the `capcut_*` MCP tools: `project_open` /
    `timeline_read`, `captions_add`, `title_add`, `clip_update`,
    `preview_frame`, then `export_start` — or open CapCut and polish by hand.

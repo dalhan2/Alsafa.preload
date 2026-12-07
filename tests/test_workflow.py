@@ -137,5 +137,56 @@ class VendoredLibTest(unittest.TestCase):
         )
 
 
+class CutPlanTest(unittest.TestCase):
+    def test_cut_plan_clips_writes_one_file_per_entry_in_order(self):
+        import capcutlib as cc
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            stream = d / 'saba_abc'
+            stream.mkdir()
+            (stream / 'clips_plan.json').write_text(json.dumps([
+                {'idx': 2, 'start': 10, 'end': 20, 'duration': 10,
+                 'labels': ['**Second moment**'], 'moments': [10, 20]},
+                {'idx': 1, 'start': 0, 'end': 5, 'duration': 5,
+                 'labels': ['First moment'], 'moments': [0, 5]},
+            ]), encoding='utf-8')
+            (stream / 'source [fE-zDTm6-OI].mkv').write_bytes(b'\0' * 8)
+            out = d / 'clips'
+
+            real_run = cc.subprocess.run
+            calls = []
+
+            class Done:
+                returncode = 0
+                stdout = ''
+                stderr = ''
+
+            def fake_run(cmd, **kw):
+                calls.append(cmd)
+                Path(cmd[-1]).write_bytes(b'\0' * 4)
+                return Done()
+
+            cc.subprocess.run = fake_run
+            try:
+                res = cc.cut_plan_clips(str(stream), str(out))
+                again = cc.cut_plan_clips(str(stream), str(out))
+            finally:
+                cc.subprocess.run = real_run
+
+            self.assertTrue(res['ok'])
+            self.assertEqual(res['clips'], 2)
+            self.assertEqual(res['written'], 2)
+            self.assertEqual(res['total_sec'], 15.0)
+            self.assertEqual([Path(p).name for p in res['files']],
+                             ['01_First_moment_fE-zDTm6-OI.mkv',
+                              '02_Second_moment_fE-zDTm6-OI.mkv'])
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(all('-c' in c and 'copy' in c for c in calls))
+            self.assertTrue(all('0:a:0?' in c for c in calls))
+
+            self.assertEqual(again['written'], 0)
+            self.assertEqual(again['skipped'], 2)
+
 if __name__ == '__main__':
     unittest.main()

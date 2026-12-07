@@ -740,6 +740,130 @@ def make_clip_draft(name, video, start, end, subs=None, canvas='16:9',
         raise
 
 
+def cut_plan_clips(stream_dir, out_dir, plan=None, video=None, overwrite=False):
+    """Cut one physical clip per clips_plan.json entry into out_dir (stream copy).
+
+    No re-encode, so each file starts on the nearest keyframe before `start`
+    and can run up to ~1 s longer than the plan. Filenames are
+    <idx>_<slug>_<videoId>.mkv so they sort in plan order.
+
+    stream_dir: folder containing clips_plan.json and the source video
+    out_dir:    destination folder (created if missing)
+    plan:       optional explicit clips_plan.json
+    video:      optional source video (default: largest .mkv/.mp4 in stream_dir)
+    overwrite:  replace clips that already exist (default False)
+    """
+    stream_dir = os.path.abspath(str(stream_dir))
+    out_dir = os.path.abspath(str(out_dir))
+    if not os.path.isdir(stream_dir):
+        raise RuntimeError(f'stream folder not found: {stream_dir}')
+    plan_path = (os.path.abspath(str(plan)) if plan
+                 else os.path.join(stream_dir, 'clips_plan.json'))
+    if not os.path.isfile(plan_path):
+        raise RuntimeError(f'clips plan not found: {plan_path}')
+    clips = read_json(plan_path)
+    if not isinstance(clips, list) or not clips:
+        raise RuntimeError('clips plan must be a non-empty JSON list')
+
+    if video:
+        video_path = os.path.abspath(str(video))
+    else:
+        cands = [e for e in os.scandir(stream_dir)
+                 if e.is_file() and e.name.lower().endswith(('.mkv', '.mp4'))]
+        if not cands:
+            raise RuntimeError(f'no .mkv/.mp4 source video in {stream_dir}')
+        video_path = max(cands, key=lambda e: e.stat().st_size).path
+    if not os.path.isfile(video_path):
+        raise RuntimeError(f'video not found: {video_path}')
+
+    m = re.search(r'\[([\w-]{11})\]', os.path.basename(video_path))
+    tag = m.group(1) if m else re.sub(r'\W+', '', os.path.splitext(os.path.basename(video_path))[0])[-11:]
+    os.makedirs(out_dir, exist_ok=True)
+
+    written, skipped, total = [], [], 0.0
+    for i, clip in enumerate(clips, 1):
+        if not isinstance(clip, dict):
+            raise RuntimeError(f'clip {i} is not an object')
+        try:
+            start = float(clip.get('start', 0))
+            dur = (float(clip['duration']) if clip.get('duration') is not None
+                   else float(clip['end']) - start)
+        except (TypeError, ValueError, KeyError):
+            raise RuntimeError(f'clip {i} needs numeric start + duration (or end)')
+        if start < 0 or dur <= 0:
+            raise RuntimeError(f'clip {i} has invalid range: start={start}, duration={dur}')
+        idx = int(clip.get('idx') or i)
+        label = (clip.get('labels') or ['clip'])[0]
+        slug = re.sub(r'[^A-Za-z0-9]+', '_', str(label).replace('**', '')).strip('_')[:48].strip('_')
+        dest = os.path.join(out_dir, f'{idx:02d}_{slug or "clip"}_{tag}.mkv')
+        total += dur
+        if os.path.isfile(dest) and not overwrite:
+            skipped.append(dest)
+            continue
+        cmd = ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
+               '-ss', f'{start:.3f}', '-i', video_path, '-t', f'{dur:.3f}',
+               '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy',
+               '-avoid_negative_ts', 'make_zero', dest]
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+        except FileNotFoundError:
+            raise RuntimeError('ffmpeg not found on PATH')
+        if out.returncode != 0:
+            if os.path.isfile(dest):
+                os.remove(dest)
+            raise RuntimeError(f'ffmpeg failed on clip {idx}: {out.stderr.strip()[:300]}')
+        written.append(dest)
+
+    return {
+        'ok': True,
+        'out_dir': out_dir,
+        'video': video_path,
+        'clips': len(clips),
+        'written': len(written),
+        'skipped': len(skipped),
+        'total_sec': round(total, 2),
+        'files': sorted(written),
+        'next': 'make_multi_clip_draft(clip_dir=out_dir) builds the draft.',
+    }
+
+def make_stream_draft(name, stream_dir, out_dir=None, plan=None, video=None,
+                      canvas='16:9', overwrite=False):
+    """clips_plan.json -> physical clips -> one CapCut draft, in one call.
+
+    Cuts every plan entry into out_dir with stream copy, then builds a single
+    draft with one material per file (so no segment re-uses another's source).
+    out_dir defaults to <PREPROCESS_ROOT>\\capcut\\<stream folder name>.
+
+    name:       draft name shown in CapCut
+    stream_dir: folder containing clips_plan.json and the source video
+    out_dir:    destination for the cut clips (default: <root>\\capcut\\<stream>)
+    plan:       optional explicit clips_plan.json
+    video:      optional source video (default: largest .mkv/.mp4 in stream_dir)
+    canvas:     '16:9' (1920x1080) or '9:16' (1080x1920, fit to width)
+    overwrite:  re-cut clips that already exist (default False)
+    """
+    if capcut_running():
+        raise RuntimeError('CapCut is running. Close CapCut fully, then retry '
+                           '(it autosaves over agent-written drafts).')
+    stream_dir = os.path.abspath(str(stream_dir))
+    if out_dir:
+        out_dir = os.path.abspath(str(out_dir))
+    else:
+        base = os.environ.get('PREPROCESS_ROOT') or os.path.dirname(os.path.dirname(stream_dir))
+        out_dir = os.path.join(os.path.abspath(base), 'capcut', os.path.basename(stream_dir))
+    cut = cut_plan_clips(stream_dir, out_dir, plan=plan, video=video, overwrite=overwrite)
+    draft = make_multi_clip_draft(
+        name=name, stream_dir=stream_dir, plan=plan, video=video, canvas=canvas,
+        clip_dir=out_dir)
+    draft['cut'] = {
+        'out_dir': cut['out_dir'],
+        'clips': cut['clips'],
+        'written': cut['written'],
+        'skipped': cut['skipped'],
+        'total_sec': cut['total_sec'],
+    }
+    return draft
+
 def make_multi_clip_draft(name, stream_dir, plan=None, video=None, canvas='16:9',
                           root=None, clip_dir=None):
     """Create one CapCut draft from a stream's clips_plan.json.

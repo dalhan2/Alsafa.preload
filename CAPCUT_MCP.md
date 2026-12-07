@@ -120,8 +120,26 @@ edit_redo(path="<project>")
 | `read_draft` | Compact timeline, media and captions for a draft |
 | `make_clip_draft` | Trimmed video + optional subs/title → CapCut draft |
 | `make_multi_clip_draft` | `clips_plan.json` → one draft with many segments |
+| `cut_plan_clips` | `clips_plan.json` → one stream-copied file per entry |
+| `make_stream_draft` | Cut the clips **and** build the draft in one call |
 | `import_subs` | Add/replace a caption track on an existing draft |
 | `delete_draft` | Move a draft to `.mcp_trash` (`confirm=true`) |
+
+#### One-call draft from a stream folder
+
+```python
+# cuts <stream>/clips_plan.json into <root>/capcut/<stream>/ then builds the draft
+make_stream_draft(name="reine_gta6_16_clips", stream_dir=r"J:\Faygo\streams\reine_Zh2yEPTjx1Y")
+
+# re-cut only, or rebuild from clips that already exist
+cut_plan_clips(stream_dir=r"J:\Faygo\streams\reine_Zh2yEPTjx1Y", out_dir=r"J:\Faygo\capcut\reine_Zh2yEPTjx1Y")
+make_multi_clip_draft(name="reine_gta6_16_clips", stream_dir=r"J:\Faygo\streams\reine_Zh2yEPTjx1Y",
+                      clip_dir=r"J:\Faygo\capcut\reine_Zh2yEPTjx1Y")
+```
+
+`cut_plan_clips` stream-copies (`ffmpeg -c copy`) and skips files that already
+exist unless `overwrite=True`; `make_stream_draft` refuses to run while CapCut
+is open. Both name files `<idx>_<slug>_<videoId>.mkv` so they sort in plan order.
 
 ### Projects and timelines
 
