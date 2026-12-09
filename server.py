@@ -2,7 +2,8 @@
 
 Tools (exposed by OpenCode as capcut_<name>):
   Build: doctor, list_drafts, read_draft, make_clip_draft,
-         make_multi_clip_draft, import_subs, delete_draft
+         make_multi_clip_draft, cut_plan_clips, make_stream_draft,
+         import_subs, delete_draft
   Edit:  capcut_version, project_*, timeline_*, track_add, media_*,
          clip_*, clips_*, captions_add, title_*, keyframe_*, mask_key_set,
          effect_key_set, effect_layer_add, effects_list, preview_frame,
@@ -95,6 +96,45 @@ def make_multi_clip_draft(name: str, stream_dir: str, plan: str | None = None,
         name=name, stream_dir=stream_dir, plan=plan, video=video, canvas=canvas,
         clip_dir=clip_dir)
 
+
+@mcp.tool()
+def cut_plan_clips(stream_dir: str, out_dir: str, plan: str | None = None,
+                   video: str | None = None, overwrite: bool = False) -> dict:
+    """Cut the physical clips for a stream's clips_plan.json (stream copy, no re-encode).
+
+    stream_dir: folder containing clips_plan.json and the source video
+    out_dir:    destination folder for the clips (created if missing)
+    plan:       optional path to clips_plan.json (default: <stream_dir>\\clips_plan.json)
+    video:      optional source video (default: largest .mkv/.mp4 in stream_dir)
+    overwrite:  replace clips that already exist (default False)
+
+    Writes <idx>_<slug>_<videoId>.mkv per plan entry, sorted in plan order.
+    """
+    return cc.cut_plan_clips(stream_dir=stream_dir, out_dir=out_dir, plan=plan,
+                             video=video, overwrite=overwrite)
+
+
+@mcp.tool()
+def make_stream_draft(name: str, stream_dir: str, out_dir: str | None = None,
+                      plan: str | None = None, video: str | None = None,
+                      canvas: str = '16:9', overwrite: bool = False) -> dict:
+    """Cut a stream's plan and build its draft in one step (CapCut must be closed).
+
+    Cuts every clips_plan.json entry into out_dir with stream copy, then creates
+    one draft with one material per file. out_dir defaults to
+    <PREPROCESS_ROOT>\\capcut\\<stream folder name>.
+
+    name:       draft name shown in CapCut
+    stream_dir: folder containing clips_plan.json and the source video
+    out_dir:    destination for the cut clips (default: <root>\\capcut\\<stream>)
+    plan:       optional explicit clips_plan.json
+    video:      optional source video (default: largest .mkv/.mp4 in stream_dir)
+    canvas:     '16:9' (1920x1080) or '9:16' (1080x1920, fit to width)
+    overwrite:  re-cut clips that already exist (default False)
+    """
+    return cc.make_stream_draft(name=name, stream_dir=stream_dir, out_dir=out_dir,
+                                plan=plan, video=video, canvas=canvas,
+                                overwrite=overwrite)
 
 @mcp.tool()
 def import_subs(name: str, subs: str, subs_offset: float = 0.0,
