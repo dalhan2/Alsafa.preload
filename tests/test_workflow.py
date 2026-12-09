@@ -188,5 +188,63 @@ class CutPlanTest(unittest.TestCase):
             self.assertEqual(again['written'], 0)
             self.assertEqual(again['skipped'], 2)
 
+
+class ManifestTest(unittest.TestCase):
+    def test_clip_manifest_is_deterministic_and_names_upload_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            stream = d / 'reine_Zh2yEPTjx1Y'
+            stream.mkdir()
+            (stream / 'clips_plan.json').write_text(json.dumps([
+                {'idx': 1, 'start': 12.5, 'end': 42.5, 'duration': 30.0,
+                 'labels': ['**Funny** fail'], 'moments': [15, 40],
+                 'slug': 'funny_fail'},
+                {'idx': 2, 'start': 100, 'end': 400, 'duration': 300.0,
+                 'labels': ['Boss fight'], 'moments': [110, 390],
+                 'slug': 'boss_fight'},
+            ]), encoding='utf-8')
+            (stream / 'cjson_Zh2yEPTjx1Y.info.json').write_text(
+                json.dumps({'id': 'Zh2yEPTjx1Y', 'upload_date': '20261118'}),
+                encoding='utf-8')
+
+            run_script('clip_manifest.py', stream)
+            first = (stream / 'clips_manifest.json').read_bytes()
+            run_script('clip_manifest.py', stream)
+            self.assertEqual(first, (stream / 'clips_manifest.json').read_bytes())
+
+            clips = json.loads(first)
+            self.assertEqual(len(clips), 2)
+            short, long_ = clips
+            self.assertEqual((short['talent'], short['youtube_id'],
+                              short['stream_date']), ('reine', 'Zh2yEPTjx1Y',
+                                                      '2026-11-18'))
+            self.assertEqual(short['filename'],
+                             'reine__2026-11-18__short__01__funny_fail.mp4')
+            self.assertEqual(long_['filename'],
+                             'reine__2026-11-18__long__02__boss_fight.mp4')
+            self.assertEqual((short['kind'], short['thumb_required']),
+                             ('short', False))
+            self.assertEqual((long_['kind'], long_['thumb_required']),
+                             ('long', True))
+            self.assertEqual([c['duration_s'] for c in clips], [30.0, 300.0])
+            for c in clips:
+                self.assertRegex(
+                    c['filename'],
+                    r'^reine__\d{4}-\d{2}-\d{2}__(short|long)__\d{2}__[a-z0-9_]+\.mp4$')
+
+    def test_clip_manifest_date_override(self):
+        with tempfile.TemporaryDirectory() as td:
+            stream = Path(td) / 'saba_abcDEFGHIJK'
+            stream.mkdir()
+            (stream / 'clips_plan.json').write_text(json.dumps([
+                {'idx': 1, 'start': 0, 'end': 90, 'labels': ['x'], 'slug': 'x'},
+            ]), encoding='utf-8')
+            run_script('clip_manifest.py', stream, '--date', '2026-12-01')
+            clips = json.loads((stream / 'clips_manifest.json').read_text('utf-8'))
+            self.assertEqual(clips[0]['stream_date'], '2026-12-01')
+            self.assertEqual(clips[0]['filename'],
+                             'saba__2026-12-01__long__01__x.mp4')
+
+
 if __name__ == '__main__':
     unittest.main()

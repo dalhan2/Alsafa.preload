@@ -14,6 +14,7 @@ done/
 transcript_*.txt
 transcript v2.md
 clips_plan.json
+clips_manifest.json
 chat_peaks_digest.txt
 vod_analyzer_validation.txt
 timestamped_comments_*.txt
