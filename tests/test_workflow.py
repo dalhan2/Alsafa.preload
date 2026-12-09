@@ -269,5 +269,24 @@ class CutPlanTest(unittest.TestCase):
             self.assertEqual(again['written'], 0)
             self.assertEqual(again['skipped'], 2)
 
+
+class CommentDigestTest(unittest.TestCase):
+    def test_upload_date_has_no_stray_bracket(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            src = d / 'cjson_abc.info.json'
+            src.write_text(json.dumps({
+                'id': 'abc', 'title': 'T', 'uploader': 'U',
+                'upload_date': '20261122', 'duration': 100,
+                'comments': [{'text': '12:34 lol', 'like_count': 3,
+                              'author': 'a'}],
+            }), encoding='utf-8')
+            out = d / 'digest.txt'
+            run_script('parse_timestamped_comments.py', src, out)
+            digest = out.read_text(encoding='utf-8')
+            self.assertIn('UPLOADED: 2026-11-22\n', digest)
+            self.assertNotIn(']', digest.split('LENGTH')[0])
+
+
 if __name__ == '__main__':
     unittest.main()
