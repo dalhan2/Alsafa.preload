@@ -18,6 +18,8 @@ intentionally gitignored.
 - `SKILL.md` — the OpenCode skill definition (portable paths via environment variables).
 - `commands/` — the two OpenCode slash commands: `preload.md` and `precut.md`.
 - `scripts/` — yt-dlp/ffmpeg-adjacent Python tools invoked by the skill.
+  `clip_manifest.py` writes the machine-readable `clips_manifest.json` an
+  external uploader keys off (see below).
 - `capcutlib.py` + `subs.py` — the CapCut draft library and its local dependency.
 - `server.py` + `editor.py` + `render.py` + `catalogue.py/json` — the bundled
   CapCut MCP server (formerly the separate `capcut-mcp` project).
@@ -85,6 +87,36 @@ Use `-SkillDir` to install somewhere else.
 
 You can skip this step entirely if you only want to run the scripts manually.
 
+## Linux / macOS
+
+Every script is plain Python 3.10+ and behaves the same on Linux; only the docs
+above use PowerShell. There is no Linux installer — set the environment
+variables and copy the skill yourself:
+
+```bash
+export PREPROCESS_ROOT="$HOME/Faygo"
+export PREPROCESS_REPO="$(pwd)"
+python3 -m pip install -r requirements.txt
+mkdir -p ~/.config/opencode/skills/preprocess ~/.config/opencode/commands
+cp SKILL.md ~/.config/opencode/skills/preprocess/
+cp commands/*.md ~/.config/opencode/commands/
+```
+
+Script entry points (the same arguments as the `SKILL.md` examples):
+
+```bash
+python3 scripts/parse_timestamped_comments.py <info.json> <digest.txt>
+python3 scripts/build_transcript2.py <json3> <transcript.txt> <cutpoints.txt> <breaks.txt> en
+python3 scripts/analyze_live_chat.py <live_chat.json> <digest.txt>
+python3 scripts/vod_highlight_validator.py <live_chat.json> <duration_s> <out.txt>
+python3 scripts/plan_clips_v2.py <stream_dir>
+python3 scripts/clip_manifest.py <stream_dir>
+python3 scripts/make_multi_clip_draft.py <stream_dir> --name "<draft name>"
+python3 server.py   # CapCut MCP server, stdio
+```
+
+`install-skill.ps1` is Windows-only and unchanged.
+
 ## Register the CapCut MCP server
 
 Add this server to `%USERPROFILE%\.config\opencode\opencode.json` (or the
@@ -109,7 +141,8 @@ installed; the example assumes a `.venv` in this checkout.
 ```
 
 Config auto-reloads; tools appear as `capcut_<name>`. Restart OpenCode after
-changing `server.py`. See `CAPCUT_MCP.md` for every tool.
+changing `server.py`. See `CAPCUT_MCP.md` for every tool. On Linux, use
+`"command": ["python3", "/abs/path/Alsafa.preload/server.py"]` instead.
 
 ## Usage: the two commands
 
@@ -170,7 +203,8 @@ Give OpenCode a YouTube link and ask it to **preprocess** the stream. The skill 
 2. `build_transcript2.py`, `analyze_live_chat.py`, `vod_highlight_validator.py`
    and `parse_timestamped_comments.py` → analysis digests. You then write
    `transcript v2.md` in the stream folder.
-3. `plan_clips_v2.py` → `clips_plan.json`; cut the physical clips with
+3. `plan_clips_v2.py` → `clips_plan.json`; `clip_manifest.py` →
+   `clips_manifest.json` (see below); cut the physical clips with
    `ffmpeg -c copy` into a new folder; `make_multi_clip_draft.py` builds a
    CapCut draft from the plan (same builder as the MCP). One MCP call covers the
    whole step: `capcut_make_stream_draft` cuts every plan entry and builds the
@@ -180,6 +214,40 @@ Give OpenCode a YouTube link and ask it to **preprocess** the stream. The skill 
    `preview_frame`, then `export_start` — or open CapCut and polish by hand.
 
 See `SKILL.md` for exact commands and the required shape of `transcript v2.md`.
+
+### Clip manifest (for external pipelines)
+
+`scripts/clip_manifest.py <stream_dir>` reads `clips_plan.json` and writes one
+JSON array per VOD to `<stream_dir>/clips_manifest.json`. Downstream jobs
+(Nextcloud Deck cards, Drive upload, YouTube upload) read this file instead of
+parsing the plan; the same input always produces byte-identical output.
+
+```json
+[
+ {
+  "talent": "reine",
+  "youtube_id": "Zh2yEPTjx1Y",
+  "stream_date": "2026-11-18",
+  "kind": "short",
+  "clip_index": 1,
+  "start_s": 12.5,
+  "end_s": 42.5,
+  "duration_s": 30.0,
+  "slug": "funny_fail",
+  "filename": "reine__2026-11-18__short__01__funny_fail.mp4",
+  "thumb_required": false
+ }
+]
+```
+
+- `talent` / `youtube_id` come from the stream folder `<talent>_<videoId>`.
+- `stream_date` is `--date YYYY-MM-DD`, else the yt-dlp `upload_date` in
+  `<stream>/*.info.json`.
+- `kind` is `short` when `duration_s <= --short-max` (default 60 s), else `long`;
+  `thumb_required` is true only for `long`.
+- `filename` is the deliverable name,
+  `<talent>__<YYYY-MM-DD>__<short|long>__<NN>__<slug>.mp4`; `NN` is the
+  zero-padded clip index. One name per clip, stable across reruns.
 
 ## Tests
 

@@ -9,7 +9,7 @@ Run this whole workflow when the user supplies a YouTube stream/VOD link and ask
 
 ## Two commands
 
-The two entry points are the OpenCode slash commands installed from `commands\`
+The two entry points are the OpenCode slash commands installed from `commands/`
 (see `install-skill.ps1`):
 
 - **`PRELOAD <youtube link>`** — steps 0–2 below: download, chat/comments
@@ -17,7 +17,7 @@ The two entry points are the OpenCode slash commands installed from `commands\`
 - **`PRECUT <stream folder>`** — steps 3–4 below: `clips_plan.json`, physical
   cuts, CapCut draft.
 
-`commands\preload.md` and `commands\precut.md` are the authoritative prompts;
+`commands/preload.md` and `commands/precut.md` are the authoritative prompts;
 this file is the shared reference they both follow.
 
 ## Configuration
@@ -33,6 +33,24 @@ In the commands below, `$Root` and `$Repo` refer to those variables:
 $Root = $env:PREPROCESS_ROOT
 $Repo = $env:PREPROCESS_REPO
 ```
+
+### Linux / macOS
+
+The scripts are plain Python 3.10+; no PowerShell is needed. Set the same two
+variables in the shell, then use `python3` and POSIX paths:
+
+```bash
+export PREPROCESS_ROOT="$HOME/Faygo"
+export PREPROCESS_REPO="$HOME/Alsafa.preload"
+python3 "$PREPROCESS_REPO/scripts/build_transcript2.py" "$StreamDir/cc_<id>.en.json3" \
+    "$StreamDir/transcript_<id>_en.txt" "$StreamDir/cutpoints_<id>_en.txt" \
+    "$StreamDir/major_breaks_<id>_en.txt" en
+```
+
+Every `python "$Repo\scripts\<tool>.py"` line below has the same arguments as
+`python3 "$PREPROCESS_REPO/scripts/<tool>.py"`; only the path separator and the
+interpreter name differ. `install-skill.ps1` is Windows-only — on Linux copy
+`SKILL.md` and `commands/*.md` into `~/.config/opencode/` as the README shows.
 
 Do not ask for clarification on routine choices; use the conventions below.
 
@@ -118,6 +136,20 @@ python "$Repo\scripts\plan_clips_v2.py" $StreamDir
 ```
 
 This reads `transcript v2.md` plus the first `cutpoints_*.txt`, probes the largest MKV/MP4 in the folder, snaps boundaries to silence cut points, merges moments closer than 15 s, drops overlapping clips, and writes `clips_plan.json`.
+
+Write the machine-readable manifest the upload pipeline keys off:
+
+```powershell
+python "$Repo\scripts\clip_manifest.py" $StreamDir
+```
+
+It reads `clips_plan.json` and writes `clips_manifest.json`: one entry per clip
+with `talent`, `youtube_id`, `stream_date`, `kind` (`short`/`long`), `clip_index`,
+`start_s`, `end_s`, `duration_s`, `slug`, `filename` and `thumb_required`. The
+deliverable name is `<talent>__<YYYY-MM-DD>__<short|long>__<NN>__<slug>.mp4`,
+stable across reruns. The stream date comes from `<stream>/*.info.json`
+(`upload_date`); pass `--date YYYY-MM-DD` when that file is missing, and
+`--short-max` to move the short/long threshold (default 60 s).
 
 Create a **new folder** for this stream's CapCut clips (e.g. `Join-Path $Root "capcut\<streamer>_<id>"`), then cut the physical clips there from the original with `ffmpeg -c copy` (stream copy — no re-encode) using the start/end values in `clips_plan.json`. Do not re-download any source material for this.
 

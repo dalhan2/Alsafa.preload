@@ -24,6 +24,17 @@ This writes `clips_plan.json`. Check the clip count, total duration and each
 row's `start`/`end`/`labels` before building anything; a bad verdict table
 shows up here as a clip with a wrong range.
 
+Then write the manifest your upload pipeline reads:
+
+```powershell
+& $py "$env:PREPROCESS_REPO\scripts\clip_manifest.py" $StreamDir
+```
+
+`clips_manifest.json` holds one entry per clip and the deliverable name
+`<talent>__<YYYY-MM-DD>__<short|long>__<NN>__<slug>.mp4`; see `SKILL.md` step 3
+for the fields and the `--date` / `--short-max` overrides. It is deterministic,
+so rerunning it never produces a new manifest.
+
 ## 2. Make sure CapCut is closed
 
 CapCut autosaves over agent-written drafts. Confirm no `CapCut` process is
